@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Daily Calories</title>
+
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #f4f4f4;
+      color: #222;
+    }
+
+    .app {
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      font-size: 28px;
+      margin-bottom: 10px;
+    }
+
+    h2 {
+      font-size: 21px;
+      margin-top: 0;
+    }
+
+    .card {
+      background: white;
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    input {
+      width: 100%;
+      box-sizing: border-box;
+      font-size: 18px;
+      padding: 12px;
+      border: 1px solid #ccc;
+      border-radius: 10px;
+      margin-bottom: 10px;
+    }
+
+    button {
+      width: 100%;
+      font-size: 18px;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      background: #007aff;
+      color: white;
+      font-weight: 600;
+      margin-top: 6px;
+    }
+
+    button.danger {
+      background: #d32f2f;
+    }
+
+    .summary {
+      font-size: 20px;
+      line-height: 1.5;
+    }
+
+    .positive {
+      color: #d32f2f;
+      font-weight: 700;
+    }
+
+    .negative {
+      color: #2e7d32;
+      font-weight: 700;
+    }
+
+    .neutral {
+      color: #333;
+      font-weight: 700;
+    }
+
+    .entry,
+    .history-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid #eee;
+    }
+
+    .entry:last-child,
+    .history-row:last-child {
+      border-bottom: none;
+    }
+
+    .entry small,
+    .history-row small {
+      color: #666;
+    }
+
+    .delete-entry {
+      width: auto;
+      font-size: 14px;
+      padding: 6px 10px;
+      margin: 0;
+      background: #ddd;
+      color: #333;
+    }
+
+    .history-total {
+      font-size: 18px;
+      line-height: 1.5;
+      margin-bottom: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #eee;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <h1>Daily Calories</h1>
+
+    <div class="card">
+      <label for="date">Date</label>
+      <input type="date" id="date" />
+    </div>
+
+    <div class="card">
+      <label for="baseline">Daily calorie baseline</label>
+      <input type="number" id="baseline" placeholder="Example: 2200" />
+      <button onclick="saveBaseline()">Save Baseline</button>
+    </div>
+
+    <div class="card summary">
+      <div>Baseline: <span id="baselineDisplay">0</span></div>
+      <div>Total eaten: <span id="totalDisplay">0</span></div>
+      <div>Difference: <span id="differenceDisplay">0</span></div>
+    </div>
+
+    <div class="card">
+      <label for="calories">Calories eaten</label>
+      <input type="number" id="calories" placeholder="Example: 450" />
+
+      <label for="note">Note, optional</label>
+      <input type="text" id="note" placeholder="Example: breakfast, sandwich, snack" />
+
+      <button onclick="addEntry()">Add Calories</button>
+    </div>
+
+    <div class="card">
+      <h2>Today’s Entries</h2>
+      <div id="entries"></div>
+    </div>
+
+    <div class="card">
+      <h2>Saved Daily Results</h2>
+
+      <div class="history-total">
+        <div>Saved days: <span id="savedDaysDisplay">0</span></div>
+        <div>Total calories: <span id="allDaysCaloriesDisplay">0</span></div>
+        <div>Total +/-: <span id="allDaysDifferenceDisplay">0</span></div>
+      </div>
+
+      <div id="history"></div>
+    </div>
+
+    <div class="card">
+      <button class="danger" onclick="clearDay()">Clear This Day</button>
+    </div>
+  </div>
+
+  <script>
+    const dateInput = document.getElementById("date");
+    const baselineInput = document.getElementById("baseline");
+    const caloriesInput = document.getElementById("calories");
+    const noteInput = document.getElementById("note");
+
+    const baselineDisplay = document.getElementById("baselineDisplay");
+    const totalDisplay = document.getElementById("totalDisplay");
+    const differenceDisplay = document.getElementById("differenceDisplay");
+    const entriesDiv = document.getElementById("entries");
+
+    const historyDiv = document.getElementById("history");
+    const savedDaysDisplay = document.getElementById("savedDaysDisplay");
+    const allDaysCaloriesDisplay = document.getElementById("allDaysCaloriesDisplay");
+    const allDaysDifferenceDisplay = document.getElementById("allDaysDifferenceDisplay");
+
+    function todayString() {
+      const today = new Date();
+      const year = today.getFullYear();
+      const month = String(today.getMonth() + 1).padStart(2, "0");
+      const day = String(today.getDate()).padStart(2, "0");
+      return `${year}-${month}-${day}`;
+    }
+
+    function getSelectedDate() {
+      return dateInput.value || todayString();
+    }
+
+    function baselineKey() {
+      return "calorieBaseline";
+    }
+
+    function entriesKey(date) {
+      return "calorieEntries_" + date;
+    }
+
+    function summariesKey() {
+      return "calorieDailySummaries";
+    }
+
+    function getBaseline() {
+      return Number(localStorage.getItem(baselineKey()) || 0);
+    }
+
+    function getEntries(date) {
+      return JSON.parse(localStorage.getItem(entriesKey(date)) || "[]");
+    }
+
+    function saveEntries(date, entries) {
+      localStorage.setItem(entriesKey(date), JSON.stringify(entries));
+    }
+
+    function getSummaries() {
+      return JSON.parse(localStorage.getItem(summariesKey()) || "{}");
+    }
+
+    function saveSummaries(summaries) {
+      localStorage.setItem(summariesKey(), JSON.stringify(summaries));
+    }
+
+    function formatDisplayDate(dateString) {
+      const parts = dateString.split("-");
+      const date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+
+      return date.toLocaleDateString([], {
+        month: "short",
+        day: "numeric",
+        year: "numeric"
+      });
+    }
+
+    function formatDifference(value) {
+      return value > 0 ? "+" + value : value;
+    }
+
+    function differenceClass(value) {
+      if (value > 0) return "positive";
+      if (value < 0) return "negative";
+      return "neutral";
+    }
+
+    function escapeHtml(text) {
+      return text
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    function updateDailySummary(date) {
+      const baseline = getBaseline();
+      const entries = getEntries(date);
+      const summaries = getSummaries();
+
+      if (entries.length === 0) {
+        delete summaries[date];
+        saveSummaries(summaries);
+        return;
+      }
+
+      const total = entries.reduce((sum, entry) => sum + entry.calories, 0);
+      const difference = total - baseline;
+
+      summaries[date] = {
+        date: date,
+        baseline: baseline,
+        total: total,
+        difference: difference,
+        updatedAt: new Date().toISOString()
+      };
+
+      saveSummaries(summaries);
+    }
+
+    function saveBaseline() {
+      const baseline = Number(baselineInput.value);
+
+      if (!baseline || baseline <= 0) {
+        alert("Please enter a valid daily calorie baseline.");
+        return;
+      }
+
+      localStorage.setItem(baselineKey(), baseline);
+
+      const date = getSelectedDate();
+      updateDailySummary(date);
+
+      render();
+    }
+
+    function addEntry() {
+      const date = getSelectedDate();
+      const calories = Number(caloriesInput.value);
+      const note = noteInput.value.trim();
+
+      if (!calories || calories <= 0) {
+        alert("Please enter a valid calorie amount.");
+        return;
+      }
+
+      const entries = getEntries(date);
+
+      entries.push({
+        id: Date.now(),
+        calories: calories,
+        note: note,
+        time: new Date().toLocaleTimeString([], {
+          hour: "numeric",
+          minute: "2-digit"
+        })
+      });
+
+      saveEntries(date, entries);
+      updateDailySummary(date);
+
+      caloriesInput.value = "";
+      noteInput.value = "";
+
+      render();
+    }
+
+    function deleteEntry(id) {
+      const date = getSelectedDate();
+      const entries = getEntries(date).filter(entry => entry.id !== id);
+
+      saveEntries(date, entries);
+      updateDailySummary(date);
+
+      render();
+    }
+
+    function clearDay() {
+      const date = getSelectedDate();
+
+      if (confirm("Clear all calorie entries and saved summary for this day?")) {
+        localStorage.removeItem(entriesKey(date));
+
+        const summaries = getSummaries();
+        delete summaries[date];
+        saveSummaries(summaries);
+
+        render();
+      }
+    }
+
+    function renderEntries(date) {
+      const entries = getEntries(date);
+
+      entriesDiv.innerHTML = "";
+
+      if (entries.length === 0) {
+        entriesDiv.innerHTML = "<p>No entries yet.</p>";
+        return;
+      }
+
+      entries.forEach(entry => {
+        const div = document.createElement("div");
+        div.className = "entry";
+
+        const safeNote = escapeHtml(entry.note || "");
+
+        div.innerHTML = `
+          <div>
+            <strong>${entry.calories} cal</strong><br>
+            <small>${entry.time}${safeNote ? " — " + safeNote : ""}</small>
+          </div>
+          <button class="delete-entry" onclick="deleteEntry(${entry.id})">Delete</button>
+        `;
+
+        entriesDiv.appendChild(div);
+      });
+    }
+
+    function renderHistory() {
+      const summaries = getSummaries();
+      const summaryList = Object.values(summaries).sort((a, b) => {
+        return b.date.localeCompare(a.date);
+      });
+
+      const totalCaloriesAllDays = summaryList.reduce((sum, day) => sum + day.total, 0);
+      const totalDifferenceAllDays = summaryList.reduce((sum, day) => sum + day.difference, 0);
+
+      savedDaysDisplay.textContent = summaryList.length;
+      allDaysCaloriesDisplay.textContent = totalCaloriesAllDays;
+
+      allDaysDifferenceDisplay.textContent = formatDifference(totalDifferenceAllDays);
+      allDaysDifferenceDisplay.className = differenceClass(totalDifferenceAllDays);
+
+      historyDiv.innerHTML = "";
+
+      if (summaryList.length === 0) {
+        historyDiv.innerHTML = "<p>No saved daily results yet.</p>";
+        return;
+      }
+
+      summaryList.forEach(day => {
+        const div = document.createElement("div");
+        div.className = "history-row";
+
+        div.innerHTML = `
+          <div>
+            <strong>${formatDisplayDate(day.date)}</strong><br>
+            <small>Baseline: ${day.baseline}</small>
+          </div>
+
+          <div style="text-align: right;">
+            <strong>${day.total} cal</strong><br>
+            <small class="${differenceClass(day.difference)}">${formatDifference(day.difference)}</small>
+          </div>
+        `;
+
+        historyDiv.appendChild(div);
+      });
+    }
+
+    function render() {
+      const date = getSelectedDate();
+      const baseline = getBaseline();
+      const entries = getEntries(date);
+
+      const total = entries.reduce((sum, entry) => sum + entry.calories, 0);
+      const difference = total - baseline;
+
+      baselineInput.value = baseline || "";
+      baselineDisplay.textContent = baseline;
+      totalDisplay.textContent = total;
+
+      differenceDisplay.textContent = formatDifference(difference);
+      differenceDisplay.className = differenceClass(difference);
+
+      renderEntries(date);
+      renderHistory();
+    }
+
+    dateInput.value = todayString();
+    dateInput.addEventListener("change", render);
+
+    render();
+  </script>
+</body>
+</html>
